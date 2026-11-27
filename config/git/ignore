@@ -19,3 +19,5 @@ go.work.sum
 .mcp.json
 
 **/.claude/.cc-writes/
+
+**/.claude/settings.local.json

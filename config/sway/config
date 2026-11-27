@@ -55,6 +55,12 @@ input type:keyboard {
   scroll_factor 4.5
 }
 
+# bluetooth headsets expose a media-key "keyboard" that would otherwise start
+# on group 0 (us); give it dvorak only so it can't flip the active layout
+input "158:16488:Bose_Open_Earbuds_Ultra_(AVRCP)" {
+  xkb_layout    us(dvorak)
+}
+
 # select dvorak after every load/reload; xkb_switch_layout inside the input
 # block is lost when the keymap is reapplied on reload
 exec_always swaymsg input type:keyboard xkb_switch_layout 1

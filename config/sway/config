@@ -60,6 +60,9 @@ input type:keyboard {
 input "158:16488:Bose_Open_Earbuds_Ultra_(AVRCP)" {
   xkb_layout    us(dvorak)
 }
+input "158:16482:Bose_QC_Ultra_2_Earbuds_(AVRCP)" {
+  xkb_layout    us(dvorak)
+}
 
 # select dvorak after every load/reload; xkb_switch_layout inside the input
 # block is lost when the keymap is reapplied on reload

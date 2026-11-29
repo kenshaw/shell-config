@@ -5,6 +5,7 @@
 set -ex
 
 cargo install \
+  --locked \
   --git https://github.com/sharkdp/bat.git \
   --branch master \
   --force \

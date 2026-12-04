@@ -29,11 +29,13 @@ usage: frame-art.py [-t IP] COMMAND ...
   delete ID...                      delete your uploads
   matte ID MATTE [--portrait M]     change an artwork's matte
   mattes                            list matte types and colours
-  rotate [--minutes N] [--ordered] [--once]
+  rotate [--minutes N] [--ordered] [--once] [--return-after MIN]
                                     change the painting every N minutes (default 5)
                                     from this machine; the tv's own slideshow does
                                     not advance on this Frame. Pauses while the tv
-                                    is not in art mode. Run it under systemd-run
+                                    is not in art mode; --return-after puts the tv
+                                    back after MIN minutes away (not while casting).
+                                    Run it under systemd-run
   slideshow on [--minutes N] [--ordered] | off
                                     rotate through your uploads in art mode; the
                                     frame only accepts a few intervals (3, 15 and 60
@@ -736,11 +738,13 @@ def cmd_rotate(args):
     The tv's own slideshow does not advance on this Frame, so pick the next painting
     here every --minutes (any value, unlike the tv's 3/15/60). Shuffled, with no repeat
     until every painting has been shown; --ordered goes in upload order. A tick is
-    skipped while the tv is not in art mode (someone is watching, or casting), and a
+    skipped while the tv is not in art mode (someone is watching, or casting) unless it has
+    been away longer than --return-after minutes (and nothing is casting), and a
     tick that fails is retried at the next one, so it is safe to leave running.
     """
     index = load_index()
     deck, last = [], None
+    away_since = None  # when the tv was first seen out of art mode
 
     def say(msg):
         print(time.strftime("%H:%M:%S"), msg, flush=True)
@@ -751,8 +755,17 @@ def cmd_rotate(args):
             with deadline(90):
                 art = art_api(args)
                 if str(art.get_artmode()).lower() != "on":
-                    say("tv is not in art mode: skipping this one")
+                    away_since = away_since or time.time()
+                    gone = (time.time() - away_since) / 60
+                    casting = subprocess.run(["pgrep", "-f", "[c]ast-serve.py"], capture_output=True).returncode == 0
+                    if args.return_after and gone >= args.return_after and not casting:
+                        art.set_artmode(True)
+                        away_since = None
+                        say(f"tv was out of art mode for {gone:.0f} min: put it back")
+                    else:
+                        say(f"tv is not in art mode ({gone:.0f} min): skipping this one")
                 else:
+                    away_since = None
                     ids = [i["content_id"] for i in art.available()
                            if i["category_id"] == MY_PICTURES and i["content_id"].startswith("MY_")]
                     if not ids:
@@ -855,6 +868,9 @@ def main():
     s.add_argument("--minutes", type=float, default=5.0, help="minutes per painting (default 5)")
     s.add_argument("--ordered", action="store_true", help="upload order instead of shuffled")
     s.add_argument("--once", action="store_true", help="change the painting once and exit")
+    s.add_argument("--return-after", type=float, default=0.0, metavar="MIN",
+                   help="put the tv back in art mode after it has been out of it this long "
+                        "(never during a cast; default 0 = never)")
     s.set_defaults(fn=cmd_rotate)
 
     s = sub.add_parser("slideshow")

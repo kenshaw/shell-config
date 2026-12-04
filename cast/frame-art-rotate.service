@@ -2,7 +2,8 @@
 #
 # The tv's own slideshow does not advance on this Frame, so the next painting is picked
 # from this machine. It pauses while the tv is not in art mode, so it never takes over
-# the screen during a cast or while someone is watching tv.
+# the screen during a cast or while someone is watching tv. after 100 minutes away from
+# art mode (never during a cast) it puts the tv back (--return-after).
 #
 # install (a user service; stop the transient one from systemd-run first, if any):
 #
@@ -20,7 +21,7 @@ After=network-online.target
 
 [Service]
 Environment=FRAME_TV_IP=10.202.14.113
-ExecStart=%h/.local/share/cast/venv/bin/python %h/src/shell-config/cast/frame-art.py rotate --minutes 5
+ExecStart=%h/.local/share/cast/venv/bin/python %h/src/shell-config/cast/frame-art.py rotate --minutes 5 --return-after 100
 Restart=on-failure
 RestartSec=30
 

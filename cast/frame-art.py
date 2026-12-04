@@ -46,12 +46,14 @@ Downloads are cached in ~/.cache/frame-art; titles and sources of what was
 uploaded are kept in ~/.local/share/frame-art/index.json.
 """
 import argparse
+import contextlib
 import hashlib
 import html
 import json
 import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -604,6 +606,21 @@ def cmd_add(args):
         print("showing it")
 
 
+@contextlib.contextmanager
+def deadline(seconds):
+    """Raise TimeoutError if the block takes too long (the tv can go silent mid-upload)."""
+    def fire(signum, frame):
+        raise TimeoutError(f"no answer from the tv after {seconds}s")
+
+    old = signal.signal(signal.SIGALRM, fire)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
 def cmd_batch(args):
     """Add every spec in a file (one per line, # comments); resumable."""
     specs = []  # (spec, overrides)
@@ -629,13 +646,15 @@ def cmd_batch(args):
             if art is not None and uploads_on_conn >= 12:
                 art, uploads_on_conn = art_api(args), 0
             try:
-                add_one(args, art, spec, meta)
+                with deadline(180):
+                    add_one(args, art, spec, meta)
             except (Exception, SystemExit):
                 if art is None:
                     raise
                 print("  reconnecting to the tv and retrying", flush=True)
                 art, uploads_on_conn = art_api(args), 0
-                add_one(args, art, spec, meta)
+                with deadline(180):
+                    add_one(args, art, spec, meta)
             uploads_on_conn += 1
             added += 1
             streak = 0

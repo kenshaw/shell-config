@@ -35,6 +35,36 @@ table inet filter {
 Note: change `policy drop` -> `policy accept` to enable networking within
 containers
 
+# chromecast (sway/cast.sh)
+
+The tv fetches the stream from this machine, and chromecast discovery replies
+are multicast, so with `policy drop` both are silently dropped. Symptom: the
+cast icon shows up on the tv, then it falls back to the home screen and never
+requests a segment. Allow the tv's ip (random high port) and, optionally, mDNS
+replies in the `input` chain, before the final `reject`:
+
+```nftables
+    ip saddr 10.202.14.113 tcp dport 1024-65535 accept comment "allow Office CTO chromecast"
+    udp dport 5353 accept comment "allow mdns replies"
+```
+
+The tv's ip is a DHCP lease; pin it with a reservation or update the rule. The
+mDNS rule is optional (without it, pass the ip to `cast.sh -i`) and accepts
+replies from any host on the network.
+
+Insert after the last `accept` line of `/etc/nftables.conf` (backs up first):
+
+```bash
+sudo sed -i.bak '/comment "allow incus"/a\    ip saddr 10.202.14.113 tcp dport 1024-65535 accept comment "allow Office CTO chromecast"' /etc/nftables.conf
+sudo nft -c -f /etc/nftables.conf && sudo nft -f /etc/nftables.conf
+```
+
+Runtime-only test (lost on reload/reboot):
+
+```bash
+sudo nft insert rule inet filter input ip saddr 10.202.14.113 tcp dport 1024-65535 accept
+```
+
 # podman
 
 ```nftables

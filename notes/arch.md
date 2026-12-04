@@ -180,6 +180,16 @@ yay -S \
   firefox google-chrome webcord steam \
   plexamp-appimage
 
+# casting a screen region to a chromecast (sway/cast.sh)
+# wf-recorder + slurp are installed above; the outline needs the layer-shell bits
+yay -S \
+  python-pipx \
+  python-gobject \
+  gtk4-layer-shell
+pipx install catt
+# the tv connects back to this machine to fetch the stream, so the nftables
+# input chain must accept tcp from the tv's ip (policy drop otherwise)
+
 # vulkan
 yay -S \
   vulkan-tools \

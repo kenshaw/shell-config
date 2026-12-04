@@ -37,6 +37,13 @@ DEFAULT_NAME="Office CTO"
 # certificate certbot deploys to $TLS_DIR (see cast-cert-hook.sh)
 CAST_DOMAIN=cast.xoxo.sh
 TLS_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/cast/tls
+# tv control: wake the tv (out of art mode) before casting and put it back in
+# art mode when the cast ends, via cast-tv.py and the samsungtvws venv. skipped
+# with a warning if the venv or the pairing token is missing, or with -T.
+TV_PYTHON=${CAST_TV_PYTHON:-$HOME/.local/share/cast/venv/bin/python}
+TV_CTL=$(dirname "${BASH_SOURCE[0]}")/cast-tv.py
+TV_TOKEN=${XDG_CONFIG_HOME:-$HOME/.config}/cast/samsung-token
+TVCTL=1
 SIZE=1920x1080
 CRF=18
 BITRATE=
@@ -50,7 +57,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat >&2 <<EOF
-usage: ${0##*/} [-i ip] [-g "x,y WxH"] [-s size] [-q crf] [-B rate] [-r fps] [-b px] [-n] ["Device Name"]
+usage: ${0##*/} [-i ip] [-g "x,y WxH"] [-s size] [-q crf] [-B rate] [-r fps] [-b px] [-n] [-T] ["Device Name"]
 
   Device Name defaults to "$DEFAULT_NAME"
 
@@ -62,11 +69,12 @@ usage: ${0##*/} [-i ip] [-g "x,y WxH"] [-s size] [-q crf] [-B rate] [-r fps] [-b
   -r fps      frame rate (default $FPS)
   -b px       outline thickness (default $BORDER)
   -n          do not draw the outline around the captured region
+  -T          do not wake the tv before, or return it to art mode after
 EOF
 }
 
 OPTIND=1
-while getopts "i:g:s:q:B:r:b:nh" opt; do
+while getopts "i:g:s:q:B:r:b:nTh" opt; do
 case "$opt" in
   i) IP=$OPTARG ;;
   g) GEOM=$OPTARG ;;
@@ -76,6 +84,7 @@ case "$opt" in
   r) FPS=$OPTARG ;;
   b) BORDER=$OPTARG ;;
   n) OUTLINE=0 ;;
+  T) TVCTL=0 ;;
   h) usage; exit 0 ;;
   *) usage; exit 2 ;;
 esac
@@ -137,6 +146,12 @@ if ((${#MISSING[@]})); then
   echo "error: missing required tools: ${MISSING[*]}" >&2
   echo "see the casting section of notes/arch.md" >&2
   exit 127
+fi
+
+# tv control is optional: warn and carry on without it
+if ((TVCTL)) && [[ ! -x "$TV_PYTHON" || ! -f "$TV_CTL" || ! -f "$TV_TOKEN" ]]; then
+  echo "warning: tv control disabled (needs $TV_PYTHON with samsungtvws, and the pairing token $TV_TOKEN; see notes/arch.md)" >&2
+  TVCTL=0
 fi
 
 # --- find the device ---------------------------------------------------------
@@ -230,11 +245,17 @@ RH=${BASH_REMATCH[4]}
 TMP=$(mktemp -d)
 PIDS=()
 CASTING=0
+TV_WOKEN=0
 
 cleanup() {
   trap - EXIT INT TERM
   if ((CASTING)); then
     timeout 10 catt -d "$IP" stop > /dev/null 2>&1
+  fi
+  # back to art mode straight after the cast is stopped (not before: the
+  # receiver should be closed cleanly first, or the tv's cast service can wedge)
+  if ((TV_WOKEN)); then
+    timeout 25 "$TV_PYTHON" "$TV_CTL" "$IP" art > /dev/null 2>&1
   fi
   for pid in "${PIDS[@]}"; do
     kill "$pid" 2> /dev/null
@@ -335,6 +356,14 @@ if ((OUTLINE)); then
 fi
 
 # --- cast --------------------------------------------------------------------
+
+if ((TVCTL)); then
+  echo "waking $NAME..." >&2
+  TV_WOKEN=1
+  if ! "$TV_PYTHON" "$TV_CTL" "$IP" on; then
+    echo "warning: could not wake the tv; trying to cast anyway" >&2
+  fi
+fi
 
 URL="$SCHEME://$URLHOST:$PORT/$TOKEN/live.mp4"
 CASTING=1

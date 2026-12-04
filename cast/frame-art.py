@@ -20,8 +20,8 @@ usage: frame-art.py [-t IP] COMMAND ...
                                     window; auto crops only when that keeps
                                     75% of the picture; contain uses black.
                                     --focus 0-1 moves the crop window; --matte
-                                    defaults to none; --caption burns the title,
-                                    artist and date into the picture (the tv shows
+                                    defaults to none; --caption burns the title and
+                                    artist into the picture (the tv shows
                                     no file metadata, only the upload date, which
                                     is set to the painting's year)
   list                              what the tv holds (with titles we know)
@@ -46,6 +46,7 @@ Downloads are cached in ~/.cache/frame-art; titles and sources of what was
 uploaded are kept in ~/.local/share/frame-art/index.json.
 """
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -527,10 +528,15 @@ def add_one(args, art, spec, meta=None):
     key += f"-{args.fit}-{'auto' if args.focus is None else args.focus}"
     caption = None
     if args.caption:
-        key += "-cap"
         title = work["title"] if len(work["title"]) <= 70 else work["title"][:67] + "..."
-        who = ", ".join(x for x in (work["artist"] if work["artist"] != "unknown" else "", work["date"]) if x)
+        # the tv already displays the painting's year as the image date, so the
+        # caption leaves it out unless asked (--caption-date)
+        parts = [work["artist"] if work["artist"] != "unknown" else ""]
+        if getattr(args, "caption_date", False):
+            parts.append(work["date"])
+        who = ", ".join(x for x in parts if x)
         caption = [title] + ([who[:90]] if who else [])
+        key += "-cap-" + hashlib.md5("|".join(caption).encode()).hexdigest()[:8]  # new text, new render
     jpg = os.path.join(CACHE, "jpg", key + ".jpg")
     size, note = fit_jpeg(orig, jpg, args.fit, args.focus, caption)
     print(f"{work['title']} — {work['artist']} {work['date']}".strip(" —"), f"[{size}, {os.path.getsize(jpg) // 1024} KB]")
@@ -540,7 +546,7 @@ def add_one(args, art, spec, meta=None):
         return None
     # the tv displays an image's date (d/m/yyyy), taken from the upload request and
     # not from the file; give it the painting's year instead of today
-    year = re.search(r"\b(1[0-9]{3})\b", work.get("date", ""))
+    year = re.search(r"(?<!\d)(1[0-9]{3})(?!\d)", work.get("date", ""))  # also decades: "late 1720s"
     cid = art.upload(jpg, matte=args.matte, portrait_matte=args.portrait_matte, file_type="jpg",
                      date=f"{year.group(1)}:01:01 00:00:00" if year else None)
     index = load_index()
@@ -694,7 +700,8 @@ def main():
     s.add_argument("--matte", default="none", help="default none: the image already fills the screen")
     s.add_argument("--portrait-matte", default="none")
     s.add_argument("--show", action="store_true", help="display it after uploading")
-    s.add_argument("--caption", action="store_true", help="burn title, artist and date into the picture (the tv shows no metadata)")
+    s.add_argument("--caption", action="store_true", help="burn title and artist into the picture (the tv shows no metadata)")
+    s.add_argument("--caption-date", action="store_true", help="include the date in the caption (the tv already shows the year as the image date)")
     s.add_argument("--title", help="override the title")
     s.add_argument("--artist", help="override the artist")
     s.add_argument("--date", help="override the date, e.g. 1889 (its year is also the date the tv shows)")
@@ -708,7 +715,8 @@ def main():
     s.add_argument("--matte", default="none")
     s.add_argument("--portrait-matte", default="none")
     s.add_argument("--delay", type=float, default=1.0, help="seconds between works (be polite to the museums)")
-    s.add_argument("--caption", action="store_true", help="burn title, artist and date into the picture (the tv shows no metadata)")
+    s.add_argument("--caption", action="store_true", help="burn title and artist into the picture (the tv shows no metadata)")
+    s.add_argument("--caption-date", action="store_true", help="include the date in the caption (the tv already shows the year as the image date)")
     s.add_argument("--dry-run", action="store_true", help="download and fit only")
     s.set_defaults(fn=cmd_batch)
 

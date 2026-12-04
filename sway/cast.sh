@@ -2,7 +2,8 @@
 
 # cast a region of the screen to a chromecast
 #
-#   cast.sh "Office CTO"            # drag a region with slurp, then cast it
+#   cast.sh                         # drag a region with slurp, cast to the default
+#   cast.sh "Office CTO"            # same, naming the device
 #   cast.sh -g "420,203 3000x1800" "Office CTO"
 #
 # the region is captured with wf-recorder (-D: constant frame rate, otherwise a
@@ -17,6 +18,7 @@
 #   2    usage error
 #   127  required tool(s) missing
 
+DEFAULT_NAME="Office CTO"
 SIZE=1920x1080
 FPS=20
 IP=
@@ -28,9 +30,11 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat >&2 <<EOF
-usage: ${0##*/} [-i ip] [-g "x,y WxH"] [-s WxH] [-r fps] [-b px] [-n] "Device Name"
+usage: ${0##*/} [-i ip] [-g "x,y WxH"] [-s WxH] [-r fps] [-b px] [-n] ["Device Name"]
 
-  -i ip       chromecast ip (skips discovery; use when mDNS is blocked)
+  Device Name defaults to "$DEFAULT_NAME"
+
+  -i ip      chromecast ip (skips discovery; use when mDNS is blocked)
   -g geom     region as "x,y WxH" (skips the slurp selection)
   -s WxH      size sent to the tv (default $SIZE)
   -r fps      frame rate (default $FPS)
@@ -54,11 +58,11 @@ esac
 done
 shift $((OPTIND - 1))
 
-if [[ $# -ne 1 || -z "$1" ]]; then
+if [[ $# -gt 1 || ( $# -eq 1 && -z "$1" ) ]]; then
   usage
   exit 2
 fi
-NAME=$1
+NAME=${1:-$DEFAULT_NAME}
 
 if [[ ! "$SIZE" =~ ^[0-9]+x[0-9]+$ ]]; then
   echo "error: -s must look like 1920x1080" >&2
@@ -88,8 +92,23 @@ fi
 # --- find the device ---------------------------------------------------------
 
 if [[ -z "$IP" ]]; then
-  IP=$(
-    catt scan -j 2> /dev/null | python3 -c '
+  echo "looking for \"$NAME\"..." >&2
+
+  # avahi first: fast, and one unresponsive device cannot break it. the
+  # friendly name is the fn= field of the googlecast txt record.
+  if command -v avahi-browse > /dev/null; then
+    IP=$(
+      timeout 15 avahi-browse -rtp _googlecast._tcp 2> /dev/null | awk -F';' -v name="$NAME" '
+        $1 == "=" && $3 == "IPv4" && index($0, "\"fn=" name "\"") { print $8; exit }
+      '
+    )
+  fi
+
+  # fallback: catt scan, which connects to every device it finds and fails as a
+  # whole if any of them is unresponsive, so bound it
+  if [[ -z "$IP" ]]; then
+    IP=$(
+      timeout 20 catt scan -j 2> /dev/null | python3 -c '
 import json, sys
 try:
     devices = json.load(sys.stdin)
@@ -99,12 +118,14 @@ d = devices.get(sys.argv[1])
 if d:
     print(d["host"])
 ' "$NAME"
-  )
+    )
+  fi
 fi
 if [[ -z "$IP" ]]; then
   echo "error: could not discover \"$NAME\" (mDNS may be blocked); pass -i <ip>" >&2
   exit 1
 fi
+echo "found $NAME at $IP" >&2
 
 # address on this machine that the tv will use to reach us
 LOCAL=$(ip -4 route get "$IP" 2> /dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')

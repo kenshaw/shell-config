@@ -52,6 +52,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -367,6 +368,42 @@ def caption_filter(lines):
     return graph + draw
 
 
+def scrub_jpeg(path):
+    """Strip every metadata segment from a jpeg: EXIF, XMP, IPTC, Photoshop, comments.
+
+    Only what decoding needs stays: the JFIF header and the ICC colour profile (it
+    is colour management, not metadata, and dropping it would shift the colours of
+    wide-gamut scans). The tv ignores file metadata anyway (it shows only the date
+    sent with the upload), but nothing from a museum scan should travel along.
+    """
+    with open(path, "rb") as f:
+        d = f.read()
+    if d[:2] != b"\xff\xd8":
+        return 0
+    out, i, dropped = [d[:2]], 2, 0
+    while i + 4 <= len(d) and d[i] == 0xFF:
+        m = d[i + 1]
+        if m == 0xDA:  # start of scan: the image data follows, copy the rest as is
+            break
+        (ln,) = struct.unpack(">H", d[i + 2:i + 4])
+        seg = d[i:i + 2 + ln]
+        body = d[i + 4:i + 2 + ln]
+        keep = not (m == 0xFE or 0xE1 <= m <= 0xEF)  # comments and APP1..APP15 go
+        if m == 0xE2 and body.startswith(b"ICC_PROFILE"):
+            keep = True
+        if keep:
+            out.append(seg)
+        else:
+            dropped += 1
+        i += 2 + ln
+    out.append(d[i:])
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(b"".join(out))
+    os.replace(tmp, path)
+    return dropped
+
+
 def fit_jpeg(src, dest, fit="auto", focus=None, caption=None):
     """Make an exactly 3840x2160 jpeg from src without distorting it.
 
@@ -413,6 +450,7 @@ def fit_jpeg(src, dest, fit="auto", focus=None, caption=None):
     )
     if r.returncode != 0:
         die(f"ffmpeg could not process {src}: {r.stderr.strip()[:200]}")
+    scrub_jpeg(dest)
     size = "x".join(str(v) for v in probe_size(dest))
     return size, note
 
@@ -526,6 +564,7 @@ def add_one(args, art, spec, meta=None):
     os.makedirs(os.path.join(CACHE, "jpg"), exist_ok=True)
     key = "".join(c if c.isalnum() else "_" for c in f"{work['source']}-{work['id']}")[-80:]
     key += f"-{args.fit}-{'auto' if args.focus is None else args.focus}"
+    key += "-s1"  # scrubbed jpegs (see scrub_jpeg)
     caption = None
     if args.caption:
         title = work["title"] if len(work["title"]) <= 70 else work["title"][:67] + "..."

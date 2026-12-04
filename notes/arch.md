@@ -180,7 +180,7 @@ yay -S \
   firefox google-chrome webcord steam \
   plexamp-appimage
 
-# casting a screen region to a chromecast (sway/cast.sh)
+# casting a screen region to a chromecast (cast/cast.sh)
 # wf-recorder + slurp are installed above; the outline needs the layer-shell bits
 yay -S \
   python-pipx \
@@ -190,7 +190,7 @@ pipx install catt
 # the tv connects back to this machine to fetch the stream, so the nftables
 # input chain must accept tcp from the tv's ip (policy drop otherwise)
 
-# tv control (sway/cast-tv.py): cast.sh wakes the samsung frame out of art mode
+# tv control (cast/cast-tv.py): cast.sh wakes the samsung frame out of art mode
 # before casting and puts it back in art mode afterwards. the frame refuses cast
 # connections in art mode and wake-on-lan does not work on it, so this uses its
 # local remote api (websocket on 8002; the library is a thin wrapper, not rest).
@@ -199,8 +199,19 @@ pipx install catt
 # 0600; it can control the tv, keep it out of git).
 python -m venv ~/.local/share/cast/venv
 ~/.local/share/cast/venv/bin/pip install samsungtvws
-~/.local/share/cast/venv/bin/python ~/src/shell-config/sway/cast-tv.py <tv ip> status
+~/.local/share/cast/venv/bin/python ~/src/shell-config/cast/cast-tv.py <tv ip> status
 # cast.sh -T skips tv control entirely
+
+# art for the frame (cast/frame-art.py): fetch public-domain / open-access paintings
+# (met, cleveland, wikimedia commons), fit them to exactly 3840x2160 and upload.
+# uses the same venv and pairing token as above; also needs ffmpeg.
+# the tv ignores metadata in image files and shows only the date sent with the upload,
+# so the painting's year is sent as the date and --caption burns "title - artist, year"
+# into a corner (frosted vignette, bottom right). slideshow intervals are limited to
+# a few values (3, 15, 60 minutes).
+cast/frame-art.py search met "Van Gogh"
+cast/frame-art.py batch cast/classics.txt --caption   # 90+ curated works, resumable
+cast/frame-art.py slideshow on --minutes 3
 
 # cast.sh serves the stream over https as $(hostname).cast.xoxo.sh (the cast
 # receiver only trusts public CAs). needs a dns A record for that name pointing
@@ -216,7 +227,7 @@ sudo install -m 0600 /dev/null /etc/letsencrypt/cloudflare-xoxo-sh.ini
 sudo sh -c 'printf "dns_cloudflare_api_token = %s\n" "$(cat "$1")" > /etc/letsencrypt/cloudflare-xoxo-sh.ini' _ "$CF_TOKEN"
 # 2. deploy hook (root-owned copy): copies the cert to ~/.config/cast/tls, 0600
 sudo install -m 0755 -o root -g root \
-  ~/src/shell-config/sway/cast-cert-hook.sh \
+  ~/src/shell-config/cast/cast-cert-hook.sh \
   /etc/letsencrypt/renewal-hooks/deploy/cast-cert.sh
 # 3. issue; the hook runs after issuance and after every renewal
 #    (certbot-renew.timer renews unattended)

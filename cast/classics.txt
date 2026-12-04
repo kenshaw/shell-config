@@ -1,0 +1,98 @@
+# Famous, peaceful, scenic paintings, close to 4K and shown whole on a blurred fill.
+# Curated from the open-access apis of the Met, the Cleveland Museum of Art and Wikimedia Commons.
+# One work per line: SPEC | caption title | artist | date   (the date's year is what the tv shows)
+#   frame-art.py batch cast/classics.txt --caption
+
+commons:File:Monet - Impression, Sunrise.jpg | Impression, Sunrise | Claude Monet | 1872
+commons:File:View of Delft, by Johannes Vermeer.jpg | View of Delft | Johannes Vermeer | 1660
+commons:File:Pieter Bruegel the Elder - Hunters in the Snow (Winter) - Google Art Project.jpg | Hunters in the Snow | Pieter Bruegel the Elder | 1565
+commons:File:Vincent van Gogh - Irises (1889).jpg | Irises | Vincent van Gogh | 1889
+commons:File:Amandelbloesem - s0176V1962 - Van Gogh Museum.jpg | Almond Blossom | Vincent van Gogh | 1890
+commons:File:Vincent van Gogh - Wheat Field with Cypresses (National Gallery version).jpg | Wheat Field with Cypresses | Vincent van Gogh | 1889
+commons:File:Claude Monet - Haystacks, end of Summer - Google Art Project.jpg | Haystacks, end of Summer | Claude Monet | 1891
+commons:File:James McNeill Whistler - Nocturne- Blue and Gold--Southampton Water - Google Art Project.jpg | Nocturne: Blue and Gold, Southampton Water | James McNeill Whistler | 1872
+commons:File:Albert Bierstadt - Valley of the Yosemite - Google Art Project.jpg | Valley of the Yosemite | Albert Bierstadt | 1864
+commons:File:Turner - Rain, Steam and Speed - National Gallery file.jpg | Rain, Steam and Speed | J. M. W. Turner | 1844
+commons:File:Paul Cézanne - View of the Bay of Marseille with the Village of Saint-Henri.jpg | View of the Bay of Marseille with the Village of Saint-Henri | Paul Cézanne | 1883
+commons:File:Claude Monet - Soleil couchant sur la Seine à Lavacourt, effet d'hiver - PPP439 - Musée des Beaux-Arts de la ville de Paris.jpg | Sunset on the Seine at Lavacourt, Winter Effect | Claude Monet | 1880
+commons:File:La Montagne Sainte-Victoire vue de la carrière Bibémus, par Paul Cézanne.jpg | Mont Sainte-Victoire Seen from the Bibémus Quarry | Paul Cézanne | 1897
+commons:File:Caspar David Friedrich - Wanderer above the Sea of Fog.jpeg | Wanderer above the Sea of Fog | Caspar David Friedrich | 1817
+commons:File:Claude - Classical Seaport at Sunset - Google Art Project.jpg | Classical Seaport at Sunset | Claude Lorrain (manner of) | 1650
+commons:File:Asher B. Durand - The First Harvest in the Wilderness - Google Art Project.jpg | First Harvest in the Wilderness | Asher Brown Durand | 1855
+commons:File:Monet, Claude - Poppy Field.jpg | Poppy Field | Claude Monet | 1890
+commons:File:The Water-Lily Pond 1899 Claude Monet Metropolitan.jpg | Water-Lily Pond | Claude Monet | 1899
+commons:File:Red Fuji southern wind clear morning.jpg | Red Fuji southern wind clear morning | Katsushika Hokusai | 1830
+commons:File:Claude Monet - Poplars on the Epte - Google Art Project.jpg | Poplars on the Epte | Claude Monet | 1891
+met:459092 | Trees and Houses Near the Jas de Bouffan | Paul Cézanne | 1885
+met:437097 | Haystacks: Autumn | Jean-François Millet | 1874
+met:437549 | Wheat Fields | Jacob van Ruisdael | 1670
+met:435809 | Harvesters | Pieter Bruegel the Elder | 1565
+met:10154 | Rocky Mountains, Lander's Peak | Albert Bierstadt | 1863
+met:437299 | Jalais Hill, Pontoise | Camille Pissarro | 1867
+commons:File:Kensett John F Lake George.jpg | Lake George | John Frederick Kensett | 1869
+commons:File:Claude Monet - Rouen Cathedral, Facade (Sunset).JPG | Rouen Cathedral, Facade (Sunset) | Claude Monet | 1892
+cleveland:141639 | Twilight in the Wilderness | Frederic Edwin Church | 1860
+cleveland:141168 | Panoramic View of the Alps, Les Dents du Midi | Gustave Courbet | 1877
+commons:File:View of the plain of Haarlem with bleaching grounds, by Jacob Isaacksz van Ruisdael.jpg | View of the Plain of Haarlem with Bleaching Grounds | Jacob van Ruisdael | 1660
+cleveland:136510 | Water Lilies (Agapanthus) | Claude Monet | 1915
+commons:File:John Constable - The Hay Wain (1821).jpg | Hay Wain | John Constable | 1821
+commons:File:A Sunday on La Grande Jatte, Georges Seurat, 1884.jpg | Sunday on La Grande Jatte | Georges Seurat | 1884
+commons:File:Church Heart of the Andes.jpg | Heart of the Andes | Frederic Edwin Church | 1859
+commons:File:De molen bij Wijk bij Duurstede, SK-C-211.jpg | Windmill at Wijk bij Duurstede | Jacob van Ruisdael | 1668
+commons:File:The Fighting Temeraire, JMW Turner, National Gallery.jpg | Fighting Temeraire | J. M. W. Turner | 1839
+commons:File:Starry Night Over the Rhone.jpg | Starry Night Over the Rhône | Vincent van Gogh | 1888
+commons:File:Jean-François Millet - Gleaners - Google Art Project 2.jpg | Gleaners | Jean-François Millet | 1857
+commons:File:Camille Pissarro, The Boulevard Montmartre at Night, 1897.jpg | Boulevard Montmartre at Night | Camille Pissarro | 1897
+commons:File:Vue sur la mer à l'Estaque, par Paul Cézanne, Google Art Project.jpg | Rocks, Pines and Sea at L'Estaque | Paul Cézanne | 1883
+met:438417 | Two Men Contemplating the Moon | Caspar David Friedrich | 1825
+met:435839 | Piazza San Marco | Canaletto | late 1720s
+commons:File:Van Gogh - Terrasse des Cafés an der Place du Forum in Arles am Abend1.jpeg | Café Terrace at Night | Vincent van Gogh | 1888
+commons:File:Peter Paul Rubens - A View of Het Steen in the Early Morning.jpg | View of Het Steen in the Early Morning | Peter Paul Rubens | 1636
+met:10464 | At the Seaside | William Merritt Chase | 1892
+met:437686 | Rue Eugène Moussoir at Moret: Winter | Alfred Sisley | 1891
+met:437685 | The Road from Versailles to Louveciennes | Alfred Sisley | 1879
+met:438738 | Haystacks, Morning, Eragny | Camille Pissarro | 1899
+met:459121 | Allée of Chestnut Trees | Alfred Sisley | 1878
+met:437433 | The Farm at Les Collettes, Cagnes | Auguste Renoir | 1908
+met:435983 | River with a Distant Tower | Camille Corot | 1865
+met:459108 | The Harvest, Pontoise (La Récolte, Pontoise) | Camille Pissarro | 1881
+met:437683 | Sahurs Meadows in Morning Sun | Alfred Sisley | 1894
+cleveland:152006 | Rocky, Wooded Landscape with a Dell and Weir | Thomas Gainsborough | 1782
+cleveland:143234 | Landscape with a Windmill | Jacob van Ruisdael | 1646
+cleveland:125093 | Italian Landscape | Claude Lorrain | 1630
+cleveland:136911 | View of Florence | Thomas Cole | 1837
+cleveland:147464 | Castle on a River | Salomon van Ruysdael | 1644
+cleveland:140338 | Sunset on the River Oise | Charles François Daubigny | 1866
+cleveland:135840 | View of Emmerich | Jan van Goyen | 1645
+cleveland:143477 | An October Day in the White Mountains | John Frederick Kensett | 1854
+commons:File:Claude Monet - The Magpie - Google Art Project.jpg | La Pie | Claude Monet | 1868
+commons:File:Claude Monet - Morning on the Seine - Google Art Project.jpg | Morning on the Seine | Claude Monet | 1898
+met:435979 | A Pond in Picardy | Camille Corot | 1867
+met:459113 | Versailles | Auguste Renoir | 1900
+met:437431 | Hills around the Bay of Moulin Huet, Guernsey | Auguste Renoir | 1883
+met:436012 | The Fishing Boat | Gustave Courbet | 1865
+met:436025 | View of Ornans | Gustave Courbet | probably mid-1850s
+met:11235 | Sunrise | George Inness | 1887
+met:11231 | Landscape | George Inness | 1884
+met:21693 | Clouds | Thomas Cole | 1838
+met:437547 | Grainfields | Jacob van Ruisdael | mid- or late 1660s
+met:437426 | View of the Seacoast near Wargemont in Normandy | Auguste Renoir | 1880
+met:436085 | Apple Blossoms | Charles-François Daubigny | 1873
+met:438551 | On the Beach, Sunset | Eugène Boudin | 1865
+met:436084 | Boats on the Seacoast at Etaples | Charles-François Daubigny | 1871
+met:437998 | Olive Trees | Vincent van Gogh | 1889
+met:11226 | Autumn Meadows | George Inness | 1869
+met:10500 | A View near Tivoli (Morning) | Thomas Cole | 1832
+cleveland:122345 | A Cottage in the Woods | Meindert Hobbema | 1662
+cleveland:119697 | Boats at Berck-sur-Mer | Édouard Manet | 1873
+cleveland:153388 | View of Bordeaux, from the Quai des Chartrons | Eugène Boudin | 1874
+cleveland:104793 | Wild Coast, Newport | Homer Dodge Martin | 1889
+cleveland:142394 | The Coast at Trouville | Eugène Boudin | 1865
+cleveland:172815 | Mount Starr King, Yosemite | Albert Bierstadt | 1866
+cleveland:149422 | The Wheat Field | George Inness | 1875
+cleveland:147017 | Branch Hill Pond, Hampstead | John Constable | 1828
+cleveland:124078 | Pond at Ville-d'Avray | Jean Baptiste Camille Corot | late 1860s
+cleveland:128371 | The Pond at the Entrance of the Woods | Jean Baptiste Camille Corot | 1860
+cleveland:143772 | Trees on a Rocky Hillside | Asher B. Durand | 1849
+cleveland:137224 | Piazza San Marco, Venice | Bernardo Bellotto | 1740
+commons:File:Van Gogh - Starry Night 2.jpg | Starry Night | Vincent van Gogh | 1889

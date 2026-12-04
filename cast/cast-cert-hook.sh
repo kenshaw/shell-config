@@ -5,7 +5,7 @@
 # install (as root-owned copy, since root runs it):
 #
 #   sudo install -m 0755 -o root -g root \
-#     ~/src/shell-config/sway/cast-cert-hook.sh \
+#     ~/src/shell-config/cast/cast-cert-hook.sh \
 #     /etc/letsencrypt/renewal-hooks/deploy/cast-cert.sh
 #
 # certbot runs every script in renewal-hooks/deploy/ after each successful

@@ -35,7 +35,7 @@ table inet filter {
 Note: change `policy drop` -> `policy accept` to enable networking within
 containers
 
-# chromecast (sway/cast.sh)
+# chromecast (cast/cast.sh)
 
 The tv fetches the stream from this machine, and chromecast discovery replies
 are multicast, so with `policy drop` both are silently dropped. Symptom: the

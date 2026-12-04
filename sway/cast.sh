@@ -11,6 +11,17 @@
 # segmented as HLS, served over HTTP (with CORS, which the cast receiver
 # requires), and played with catt as a live stream.
 #
+# the stream is protected three ways: it is served over https with a publicly
+# trusted certificate (the receiver cannot be given a private CA), under a
+# random 192-bit path token that is the only path that exists (directory
+# listings are disabled), and the server only accepts connections from the
+# device's own ip. without a certificate in $TLS_DIR it falls back to plain
+# http (token + ip check still apply) and warns.
+#
+# the video bitrate is capped
+# (-B) so screen changes do not burst and stall the receiver; -s 720p trades
+# sharpness for a lighter stream.
+#
 # exit codes:
 #   0    stopped normally
 #   1    runtime failure (selection cancelled, device not found, tv never
@@ -19,7 +30,12 @@
 #   127  required tool(s) missing
 
 DEFAULT_NAME="Office CTO"
+# the stream is served over https as $(hostname).$CAST_DOMAIN with the
+# certificate certbot deploys to $TLS_DIR (see cast-cert-hook.sh)
+CAST_DOMAIN=cast.xoxo.sh
+TLS_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/cast/tls
 SIZE=1920x1080
+BITRATE=4M
 FPS=20
 IP=
 GEOM=
@@ -30,13 +46,14 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
   cat >&2 <<EOF
-usage: ${0##*/} [-i ip] [-g "x,y WxH"] [-s WxH] [-r fps] [-b px] [-n] ["Device Name"]
+usage: ${0##*/} [-i ip] [-g "x,y WxH"] [-s size] [-B rate] [-r fps] [-b px] [-n] ["Device Name"]
 
   Device Name defaults to "$DEFAULT_NAME"
 
-  -i ip      chromecast ip (skips discovery; use when mDNS is blocked)
+  -i ip       chromecast ip (skips discovery; use when mDNS is blocked)
   -g geom     region as "x,y WxH" (skips the slurp selection)
-  -s WxH      size sent to the tv (default $SIZE)
+  -s size     size sent to the tv: WxH, 720p or 1080p (default $SIZE)
+  -B rate     maximum video bitrate, e.g. 2500k or 4M (default $BITRATE)
   -r fps      frame rate (default $FPS)
   -b px       outline thickness (default $BORDER)
   -n          do not draw the outline around the captured region
@@ -44,11 +61,12 @@ EOF
 }
 
 OPTIND=1
-while getopts "i:g:s:r:b:nh" opt; do
+while getopts "i:g:s:B:r:b:nh" opt; do
 case "$opt" in
   i) IP=$OPTARG ;;
   g) GEOM=$OPTARG ;;
   s) SIZE=$OPTARG ;;
+  B) BITRATE=$OPTARG ;;
   r) FPS=$OPTARG ;;
   b) BORDER=$OPTARG ;;
   n) OUTLINE=0 ;;
@@ -64,12 +82,27 @@ if [[ $# -gt 1 || ( $# -eq 1 && -z "$1" ) ]]; then
 fi
 NAME=${1:-$DEFAULT_NAME}
 
+case "$SIZE" in
+  720p) SIZE=1280x720 ;;
+  1080p) SIZE=1920x1080 ;;
+esac
 if [[ ! "$SIZE" =~ ^[0-9]+x[0-9]+$ ]]; then
-  echo "error: -s must look like 1920x1080" >&2
+  echo "error: -s must look like 1920x1080, 720p or 1080p" >&2
   exit 2
 fi
 W=${SIZE%x*}
 H=${SIZE#*x}
+
+# bitrate with an optional k/M suffix -> bits per second
+if [[ ! "$BITRATE" =~ ^([0-9]+)([kKmM]?)$ ]]; then
+  echo "error: -B must look like 2500k or 4M" >&2
+  exit 2
+fi
+BPS=${BASH_REMATCH[1]}
+case "${BASH_REMATCH[2]}" in
+  k | K) BPS=$((BPS * 1000)) ;;
+  m | M) BPS=$((BPS * 1000000)) ;;
+esac
 
 # --- required tools ----------------------------------------------------------
 
@@ -134,6 +167,30 @@ if [[ -z "$LOCAL" ]]; then
   exit 1
 fi
 
+# --- transport: https if a certificate is deployed ---------------------------
+
+CERT=$TLS_DIR/fullchain.pem
+KEY=$TLS_DIR/privkey.pem
+if [[ -r "$CERT" && -r "$KEY" ]]; then
+  SCHEME=https
+  FQDN=$(hostname).$CAST_DOMAIN
+  # the name must resolve to an address on this machine (the fixed wifi ip)
+  BIND=$(getent ahostsv4 "$FQDN" 2> /dev/null | awk 'NR == 1 { print $1 }')
+  if [[ -z "$BIND" ]]; then
+    echo "error: $FQDN does not resolve; add a dns A record for it" >&2
+    exit 1
+  fi
+  URLHOST=$FQDN
+else
+  echo "warning: no certificate in $TLS_DIR; serving plain http" >&2
+  SCHEME=http
+  CERT=-
+  KEY=-
+  BIND=$LOCAL
+  URLHOST=$LOCAL
+fi
+TOKEN=$(head -c 24 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')
+
 # --- select the region -------------------------------------------------------
 
 if [[ -z "$GEOM" ]]; then
@@ -171,14 +228,18 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-# --- http server (with CORS) -------------------------------------------------
+# --- http(s) server (CORS, ip-restricted, token path only) -------------------
 
 cat > "$TMP/serve.py" <<'EOF'
+import ssl
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+bind, root, allowed, cert, key = sys.argv[1:6]
+
 
 class Handler(SimpleHTTPRequestHandler):
+    timeout = 30
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
         ".m3u8": "application/vnd.apple.mpegurl",
@@ -195,17 +256,36 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
+    def list_directory(self, path):
+        # never reveal the token directory
+        self.send_error(404)
+        return None
 
-bind, root = sys.argv[1], sys.argv[2]
-server = ThreadingHTTPServer((bind, 0), lambda *a, **k: Handler(*a, directory=root, **k))
+
+class Server(ThreadingHTTPServer):
+    def verify_request(self, request, client_address):
+        # only the device itself may connect; dropped before any tls handshake
+        return client_address[0] == allowed
+
+
+server = Server((bind, 0), lambda *a, **k: Handler(*a, directory=root, **k))
+if cert != "-":
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(cert, key)
+    # handshake in the handler thread, not the accept loop, so one stalled
+    # client cannot block the server
+    server.socket = ctx.wrap_socket(
+        server.socket, server_side=True, do_handshake_on_connect=False
+    )
 print(server.server_address[1], flush=True)
 server.serve_forever()
 EOF
 
-mkdir "$TMP/www"
-python3 "$TMP/serve.py" "$LOCAL" "$TMP/www" > "$TMP/port" 2> "$TMP/http.log" &
+mkdir -p "$TMP/www/$TOKEN"
+python3 "$TMP/serve.py" "$BIND" "$TMP/www" "$IP" "$CERT" "$KEY" > "$TMP/port" 2> "$TMP/http.log" &
 PIDS+=($!)
-for _ in $(seq 1 50); do
+for _ in $(seq 1 100); do
   [[ -s "$TMP/port" ]] && break
   sleep 0.1
 done
@@ -228,8 +308,11 @@ wf-recorder \
   -p preset=ultrafast \
   -p tune=zerolatency \
   -p g="$FPS" \
+  -p b="$BPS" \
+  -p maxrate="$BPS" \
+  -p bufsize="$BPS" \
   -m hls \
-  -f "$TMP/www/index.m3u8" \
+  -f "$TMP/www/$TOKEN/index.m3u8" \
   -p hls_time=1 \
   -p hls_list_size=4 \
   -p hls_flags=delete_segments+independent_segments \
@@ -238,7 +321,7 @@ REC=$!
 PIDS+=($REC)
 
 for _ in $(seq 1 100); do
-  [[ -s "$TMP/www/index.m3u8" ]] && break
+  [[ -s "$TMP/www/$TOKEN/index.m3u8" ]] && break
   if ! kill -0 "$REC" 2> /dev/null; then
     echo "error: wf-recorder exited early:" >&2
     tail -5 "$TMP/rec.log" >&2
@@ -246,7 +329,7 @@ for _ in $(seq 1 100); do
   fi
   sleep 0.1
 done
-if [[ ! -s "$TMP/www/index.m3u8" ]]; then
+if [[ ! -s "$TMP/www/$TOKEN/index.m3u8" ]]; then
   echo "error: wf-recorder produced no stream" >&2
   tail -5 "$TMP/rec.log" >&2
   exit 1
@@ -267,7 +350,7 @@ fi
 
 # --- cast --------------------------------------------------------------------
 
-URL="http://$LOCAL:$PORT/index.m3u8"
+URL="$SCHEME://$URLHOST:$PORT/$TOKEN/index.m3u8"
 CASTING=1
 if ! catt -d "$IP" cast --stream-type LIVE "$URL"; then
   echo "error: catt could not start the cast on $IP" >&2
@@ -283,7 +366,7 @@ for _ in $(seq 1 "$FETCH_TIMEOUT"); do
   sleep 1
 done
 if ! grep -q "^$IP .*\.ts" "$TMP/http.log"; then
-  echo "error: $NAME never fetched the stream from $LOCAL:$PORT" >&2
+  echo "error: $NAME never fetched the stream from $URLHOST:$PORT" >&2
   echo "       the host firewall may be dropping inbound connections from $IP" >&2
   exit 1
 fi

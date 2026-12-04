@@ -190,6 +190,36 @@ pipx install catt
 # the tv connects back to this machine to fetch the stream, so the nftables
 # input chain must accept tcp from the tv's ip (policy drop otherwise)
 
+# cast.sh serves the stream over https as $(hostname).cast.xoxo.sh (the cast
+# receiver only trusts public CAs). needs a dns A record for that name pointing
+# at the fixed wifi ip (managed in terraform, not by certbot). certbot only
+# creates/removes the temporary _acme-challenge TXT record via the cloudflare
+# plugin (certbot-dns-cloudflare, see certbot below).
+#
+# 1. cloudflare credentials for certbot. the token needs Zone:DNS:Edit on
+#    xoxo.sh only; use a token made for acme/dns challenges, NOT the terraform
+#    one. ~/.config/cloudflare/ holds one file per token (raw token only)
+CF_TOKEN=~/.config/cloudflare/xoxo-sh-token
+sudo install -m 0600 /dev/null /etc/letsencrypt/cloudflare-xoxo-sh.ini
+sudo sh -c 'printf "dns_cloudflare_api_token = %s\n" "$(cat "$1")" > /etc/letsencrypt/cloudflare-xoxo-sh.ini' _ "$CF_TOKEN"
+# 2. deploy hook (root-owned copy): copies the cert to ~/.config/cast/tls, 0600
+sudo install -m 0755 -o root -g root \
+  ~/src/shell-config/sway/cast-cert-hook.sh \
+  /etc/letsencrypt/renewal-hooks/deploy/cast-cert.sh
+# 3. issue; the hook runs after issuance and after every renewal
+#    (certbot-renew.timer renews unattended)
+sudo certbot certonly \
+  --dns-cloudflare \
+  --dns-cloudflare-credentials /etc/letsencrypt/cloudflare-xoxo-sh.ini \
+  --dns-cloudflare-propagation-seconds 30 \
+  -d "$(hostname).cast.xoxo.sh"
+# if ~/.config/cast/tls is empty afterwards, run the hook by hand:
+sudo RENEWED_LINEAGE=/etc/letsencrypt/live/$(hostname).cast.xoxo.sh \
+  /etc/letsencrypt/renewal-hooks/deploy/cast-cert.sh
+# a stale negative dns answer (looked up before the record existed) can be
+# cleared with:
+sudo resolvectl flush-caches
+
 # vulkan
 yay -S \
   vulkan-tools \

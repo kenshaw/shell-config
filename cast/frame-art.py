@@ -29,6 +29,11 @@ usage: frame-art.py [-t IP] COMMAND ...
   delete ID...                      delete your uploads
   matte ID MATTE [--portrait M]     change an artwork's matte
   mattes                            list matte types and colours
+  rotate [--minutes N] [--ordered] [--once]
+                                    change the painting every N minutes (default 5)
+                                    from this machine; the tv's own slideshow does
+                                    not advance on this Frame. Pauses while the tv
+                                    is not in art mode. Run it under systemd-run
   slideshow on [--minutes N] [--ordered] | off
                                     rotate through your uploads in art mode; the
                                     frame only accepts a few intervals (3, 15 and 60
@@ -51,6 +56,7 @@ import hashlib
 import html
 import json
 import os
+import random
 import re
 import shutil
 import signal
@@ -62,6 +68,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
+
+# the tv's certificate is self-signed and the library warns about it on every connection
+warnings.filterwarnings("ignore", message="Unverified HTTPS request")
 
 # the library lives in a venv: re-run under it when it is not importable here
 try:
@@ -720,6 +730,51 @@ def cmd_mattes(args):
     print("a matte id is type_color, e.g. shadowbox_polar, modern_black, or none")
 
 
+def cmd_rotate(args):
+    """Show your uploads one after another, from this machine.
+
+    The tv's own slideshow does not advance on this Frame, so pick the next painting
+    here every --minutes (any value, unlike the tv's 3/15/60). Shuffled, with no repeat
+    until every painting has been shown; --ordered goes in upload order. A tick is
+    skipped while the tv is not in art mode (someone is watching, or casting), and a
+    tick that fails is retried at the next one, so it is safe to leave running.
+    """
+    index = load_index()
+    deck, last = [], None
+
+    def say(msg):
+        print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+    say(f"rotating every {args.minutes:g} min ({'in order' if args.ordered else 'shuffled'}); ctrl-c to stop")
+    while True:
+        try:
+            with deadline(90):
+                art = art_api(args)
+                if str(art.get_artmode()).lower() != "on":
+                    say("tv is not in art mode: skipping this one")
+                else:
+                    ids = [i["content_id"] for i in art.available()
+                           if i["category_id"] == MY_PICTURES and i["content_id"].startswith("MY_")]
+                    if not ids:
+                        say("no uploaded paintings on the tv")
+                    else:
+                        deck = [c for c in deck if c in ids]
+                        if not deck:
+                            deck = sorted(ids) if args.ordered else random.sample(ids, len(ids))
+                            if len(deck) > 1 and deck[0] == last:
+                                deck.append(deck.pop(0))
+                        cid = deck.pop(0)
+                        art.select_image(cid, show=True)
+                        last = cid
+                        meta = index.get(cid, {})
+                        say(f"showing {cid}: {meta.get('title', '?')} \u2014 {meta.get('artist', '?')} ({len(deck)} left in this round)")
+        except (Exception, SystemExit) as e:
+            say(f"failed ({type(e).__name__}); trying again next time")
+        if args.once:
+            return
+        time.sleep(args.minutes * 60)
+
+
 def cmd_slideshow(args):
     art = art_api(args)
     if args.mode == "off":
@@ -795,6 +850,12 @@ def main():
     s.set_defaults(fn=cmd_matte)
 
     sub.add_parser("mattes").set_defaults(fn=cmd_mattes)
+
+    s = sub.add_parser("rotate")
+    s.add_argument("--minutes", type=float, default=5.0, help="minutes per painting (default 5)")
+    s.add_argument("--ordered", action="store_true", help="upload order instead of shuffled")
+    s.add_argument("--once", action="store_true", help="change the painting once and exit")
+    s.set_defaults(fn=cmd_rotate)
 
     s = sub.add_parser("slideshow")
     s.add_argument("mode", choices=("on", "off"))

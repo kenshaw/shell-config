@@ -211,7 +211,12 @@ python -m venv ~/.local/share/cast/venv
 # a few values (3, 15, 60 minutes).
 cast/frame-art.py search met "Van Gogh"
 cast/frame-art.py batch cast/classics.txt --caption   # 90+ curated works, resumable
-cast/frame-art.py slideshow on --minutes 3
+cast/frame-art.py slideshow on --minutes 3   # the tv's own timer: does not advance on this Frame
+# so rotate from this machine instead: any interval, shuffled, and it pauses whenever the tv
+# is not in art mode (a cast, or someone watching). try it with systemd-run, or install
+# cast/frame-art-rotate.service (instructions in the file) to start it at login:
+systemd-run --user --unit=frame-art-rotate --setenv=FRAME_TV_IP=<tv ip> \
+  ~/.local/share/cast/venv/bin/python ~/src/shell-config/cast/frame-art.py rotate --minutes 5
 
 # cast.sh serves the stream over https as $(hostname).cast.xoxo.sh (the cast
 # receiver only trusts public CAs). needs a dns A record for that name pointing

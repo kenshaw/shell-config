@@ -86,5 +86,6 @@ Product activated successfully.
 ms office:
 
 ```
+https://github.com/edgararya/office-ltsc-2024-deployment
 https://github.com/reeddoy/Microsoft-office-LTSC-2024/
 ```

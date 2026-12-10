@@ -1,0 +1,33 @@
+# Panoramas for the three-tv wall (cast/frame-wall.py batch cast/wall.txt).
+# SPEC | title | artist | date | section
+# (a window is chosen to miss the frontispieces and colophons, which are calligraphy)
+# section = the part of a long scroll to show, as fractions of its width (0.00-0.22):
+# a scroll is meant to be seen a stretch at a time. each window is about the shape of
+# the wall (5.4:1); a work with no section is shown whole. all are public domain
+# scans from wikimedia commons, fetched at full size.
+
+# Wang Ximeng, A Thousand Li of Rivers and Mountains (1113): blue-green landscape, 12 m long
+commons:Wang Ximeng. A Thousand Li of Rivers and Mountains. (Complete, 51,3x1191,5 cm). 1113. Palace museum, Beijing.jpg | A Thousand Li of Rivers and Mountains | Wang Ximeng | 1113 | 0.12-0.336
+commons:Wang Ximeng. A Thousand Li of Rivers and Mountains. (Complete, 51,3x1191,5 cm). 1113. Palace museum, Beijing.jpg | A Thousand Li of Rivers and Mountains | Wang Ximeng | 1113 | 0.30-0.516
+commons:Wang Ximeng. A Thousand Li of Rivers and Mountains. (Complete, 51,3x1191,5 cm). 1113. Palace museum, Beijing.jpg | A Thousand Li of Rivers and Mountains | Wang Ximeng | 1113 | 0.55-0.766
+commons:Wang Ximeng. A Thousand Li of Rivers and Mountains. (Complete, 51,3x1191,5 cm). 1113. Palace museum, Beijing.jpg | A Thousand Li of Rivers and Mountains | Wang Ximeng | 1113 | 0.70-0.916
+
+# Zhang Zeduan, Along the River During the Qingming Festival (c. 1100)
+commons:Alongtheriver QingMing.jpg | Along the River During the Qingming Festival | Zhang Zeduan | 1100 | 0.03-0.283
+commons:Alongtheriver QingMing.jpg | Along the River During the Qingming Festival | Zhang Zeduan | 1100 | 0.40-0.653
+commons:Alongtheriver QingMing.jpg | Along the River During the Qingming Festival | Zhang Zeduan | 1100 | 0.70-0.953
+
+# Qing court version of the same scroll (1737)
+commons:Along the River During the Qingming Festival (Qing Court Version).jpg | Along the River During the Qingming Festival, Qing Court Version | Chen Mei and others | 1737 | 0.05-0.212
+commons:Along the River During the Qingming Festival (Qing Court Version).jpg | Along the River During the Qingming Festival, Qing Court Version | Chen Mei and others | 1737 | 0.45-0.612
+
+# (Qiu Ying's Spring Morning in the Han Palace is left out: at 52,680 px wide its scan is
+# too large for ffmpeg's jpeg decoder.)
+
+# Wang Hui and workshop, The Kangxi Emperor's Southern Inspection Tour (1698)
+commons:Kangxi Emperor's Southern Inspection Tour, Scroll 3, Ji'nan to Mt. Tai.jpg | The Kangxi Emperor's Southern Inspection Tour, Scroll 3 | Wang Hui | 1698 | 0.25-0.496
+commons:Kangxi Emperor's Southern Inspection Tour, Scroll 7, Wuxi to Suzhou.jpg | The Kangxi Emperor's Southern Inspection Tour, Scroll 7 | Wang Hui | 1698 | 0.30-0.458
+
+# whole pictures that are already this wide
+commons:Unkoku School - Millet and Birds - Google Art Project.jpg | Millet and Birds | Unkoku school | 1600
+commons:Monet w1975.1976.1977 Water Lilies Triptych.jpg | Water Lilies (Agapanthus triptych) | Claude Monet | 1915

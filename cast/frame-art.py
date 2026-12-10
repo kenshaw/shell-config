@@ -308,7 +308,7 @@ def probe_size(path):
     return w, h
 
 
-def saliency_offset(src, w, h):
+def saliency_offset(src, w, h, pre=""):
     """Where, 0..1, along the axis that has to be cropped, the best 16:9 window sits.
 
     Looks at a small greyscale copy and scores each candidate window by its edge
@@ -318,7 +318,7 @@ def saliency_offset(src, w, h):
     long_side = 480
     sw, sh = max(16, int(long_side * w / max(w, h))), max(16, int(long_side * h / max(w, h)))
     raw = subprocess.run(
-        ["ffmpeg", "-loglevel", "error", "-i", src, "-vf", f"scale={sw}:{sh}:flags=area,format=gray",
+        ["ffmpeg", "-loglevel", "error", "-i", src, "-vf", f"{pre}scale={sw}:{sh}:flags=area,format=gray",
          "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
         capture_output=True,
     ).stdout
@@ -346,6 +346,62 @@ def saliency_offset(src, w, h):
         if score > best_score:
             best, best_score = x0, score
     return best / (axis - window)
+
+
+def frame_box(src):
+    """The painting's rectangle (x, y, w, h) inside a scan that shows its frame, or None.
+
+    Museum photographs often include the black mount, the gilt frame or the canvas
+    edge, which look inconsistent on the wall. This reads the average brightness of
+    each line of a small greyscale copy, from every edge inwards: a run of near-black
+    lines is a mount, and the sharpest brightness step within the first few percent is
+    the frame meeting the paint. A frame is only believed when at least three of the
+    four sides show one (a dark sky or a dark foreground alone does not), and the
+    trim is padded a little so no sliver of frame is left. Returns None for a
+    picture that has no frame.
+    """
+    w, h = probe_size(src)
+    long_side = 1000
+    sw, sh = max(16, round(long_side * w / max(w, h))), max(16, round(long_side * h / max(w, h)))
+    raw = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", src, "-vf", f"scale={sw}:{sh}:flags=area,format=gray",
+         "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        capture_output=True,
+    ).stdout
+    if len(raw) != sw * sh:
+        return None
+    x0, x1, y0, y1 = int(sw * .15), int(sw * .85), int(sh * .15), int(sh * .85)  # the middle 70%: corners do not count
+    rows = [sum(raw[y * sw + x0:y * sw + x1]) / (x1 - x0) for y in range(sh)]
+    cols = [sum(raw[y0 * sw + x:y1 * sw + x:sw]) / (y1 - y0) for x in range(sw)]
+
+    def side(m):
+        """(black lines, step position or 0) at the start of the profile m."""
+        n = len(m)
+        reach = int(n * 0.12)
+        k = 0
+        while k < reach and m[k] < 30:
+            k += 1
+        black = k if k >= max(3, n * 0.004) else 0
+        best, at = 0.0, 0
+        for j in range(max(black, 2), min(reach, black + int(n * 0.05) + 4)):
+            before, after = m[max(0, j - 3):j], m[j:j + 3]
+            s = abs(sum(after) / len(after) - sum(before) / len(before))
+            if s > best:
+                best, at = s, j
+        return black, (at if best >= 28 else 0)
+
+    found = [side(m) for m in (rows, rows[::-1], cols, cols[::-1])]
+    trims = [max(b, s) for b, s in found]
+    solid = sum(1 for t in trims if t >= 3)
+    if solid < 3 and sum(1 for b, _ in found if b) < 3:
+        return None
+    floor = min(t for t in trims if t >= 3)  # a side with no sign of a frame gets the smallest trim
+    fracs = []
+    for t, n in zip(trims, (sh, sh, sw, sw)):
+        t = t if t >= 3 else floor
+        fracs.append(min(0.2, (t + 2 + n * 0.002) / n))  # + padding
+    top, bottom, left, right = (round(f * d) for f, d in zip(fracs, (h, h, w, w)))
+    return left, top, w - left - right, h - top - bottom
 
 
 def caption_filter(lines):
@@ -418,7 +474,7 @@ def scrub_jpeg(path):
     return dropped
 
 
-def fit_jpeg(src, dest, fit="auto", focus=None, caption=None):
+def fit_jpeg(src, dest, fit="auto", focus=None, caption=None, trim=True):
     """Make an exactly 3840x2160 jpeg from src without distorting it.
 
     crop     scale to cover the screen and cut the overflow, keeping the most
@@ -426,32 +482,41 @@ def fit_jpeg(src, dest, fit="auto", focus=None, caption=None):
     blur     scale to fit whole and fill the rest with a blurred, enlarged copy
     contain  scale to fit whole on black
     auto     crop when that loses at most ~25% of the picture, else blur
+    A frame, mount or canvas edge in the scan is cut off first (see frame_box).
     Returns (size, description).
     """
     if not shutil.which("ffmpeg"):
         die("ffmpeg is required to resize images", 127)
     w, h = probe_size(src)
+    pre, trimmed = "", ""
+    box = frame_box(src) if trim else None
+    if box:
+        bx, by, bw, bh = box
+        pre = f"crop={bw}:{bh}:{bx}:{by},"
+        trimmed = f"frame trimmed ({100 * (1 - bw * bh / (w * h)):.1f}% of the scan); "
+        w, h = bw, bh
     aspect = w / h
     if fit == "auto":
         kept = min(aspect, TARGET) / max(aspect, TARGET)  # share of the picture a crop keeps
         fit = "crop" if kept >= 0.75 else "blur"
     W, H = MAX_W, MAX_H
     if fit == "crop":
-        off = focus if focus is not None else saliency_offset(src, w, h)
+        off = focus if focus is not None else saliency_offset(src, w, h, pre)
         fx, fy = (off, 0.5) if aspect >= TARGET else (0.5, off)
         kept = min(aspect, TARGET) / max(aspect, TARGET)
-        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+        vf = (f"{pre}scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
               f"crop={W}:{H}:(iw-{W})*{fx:.4f}:(ih-{H})*{fy:.4f}")
         note = f"cropped, keeping {kept:.0%} of the picture (window at {off:.0%})"
     elif fit == "blur":
-        vf = (f"split[a][b];[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=60:6[bg];"
+        vf = (f"{pre}split[a][b];[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=60:6[bg];"
               f"[b]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2")
         note = "whole picture, blurred fill at the sides" if aspect < TARGET else "whole picture, blurred fill above and below"
     elif fit == "contain":
-        vf = f"scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
+        vf = f"{pre}scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
         note = "whole picture on black"
     else:
         die(f"unknown fit {fit!r} (auto, crop, blur, contain)", 2)
+    note = trimmed + note
     if caption:
         extra = caption_filter(caption)
         if extra:
@@ -469,11 +534,28 @@ def fit_jpeg(src, dest, fit="auto", focus=None, caption=None):
     return size, note
 
 
-def resolve(spec):
-    """Turn a spec into (work dict, cached original path)."""
+def cached_orig(src, wid):
+    """The already downloaded original of a museum work, or None."""
+    base = urllib.parse.quote(f"{src}-{wid}", safe="")[:120] + "."
+    folder = os.path.join(CACHE, "orig")
+    try:
+        name = next((f for f in sorted(os.listdir(folder)) if f.startswith(base)), None)
+    except OSError:
+        return None
+    return os.path.join(folder, name) if name else None
+
+
+def resolve(spec, known=None):
+    """Turn a spec into (work dict, cached original path).
+
+    known: the work's details from the index; with it, a work whose original is
+    already cached needs no call to the museum's api.
+    """
     os.makedirs(os.path.join(CACHE, "orig"), exist_ok=True)
     if ":" in spec and spec.split(":", 1)[0] in SOURCES:
         src, wid = spec.split(":", 1)
+        if known and cached_orig(src, wid):
+            return dict(known, source=src, id=wid, ok=True), cached_orig(src, wid)
         w = SOURCES[src][0](wid)
         if not w["ok"]:
             die(f"{spec} has no downloadable image in the museum's api")
@@ -567,18 +649,18 @@ def cmd_search(args):
         print(f"{w['source']}:{w['id']:<8} {w['title'][:56]} — {w['artist'][:28]}, {w['date']}  [{w['license']}]")
 
 
-def add_one(args, art, spec, meta=None):
+def add_one(args, art, spec, meta=None, known=None):
     """Fetch, fit and (unless dry-run) upload one work. Returns its content id or None.
 
     meta overrides the museum's title / artist / date (the api's are not always right:
     commons dates are often the scan's date, not the painting's).
     """
-    work, orig = resolve(spec)
+    work, orig = resolve(spec, known)
     work.update({k: v for k, v in (meta or {}).items() if v})
     os.makedirs(os.path.join(CACHE, "jpg"), exist_ok=True)
     key = "".join(c if c.isalnum() else "_" for c in f"{work['source']}-{work['id']}")[-80:]
     key += f"-{args.fit}-{'auto' if args.focus is None else args.focus}"
-    key += "-s1"  # scrubbed jpegs (see scrub_jpeg)
+    key += "-s1t1"  # scrubbed jpegs (see scrub_jpeg), frames trimmed (see frame_box)
     caption = None
     if args.caption:
         title = work["title"] if len(work["title"]) <= 70 else work["title"][:67] + "..."
@@ -715,6 +797,63 @@ def cmd_delete(args):
         index.pop(cid, None)
     save_index(index)
     print("deleted", *args.ids)
+
+
+def cmd_retrim(args):
+    """Rebuild every uploaded work whose scan shows a frame or mount, without it.
+
+    The new picture is uploaded before the old one is deleted, so the tv never loses
+    art; the title, artist and year come from the index, and the caption is burned in
+    again. Works whose scans have no frame are left alone.
+    """
+    index = load_index()
+    todo = []
+    for cid, m in sorted(index.items()):
+        if m.get("source") not in SOURCES:
+            continue
+        try:
+            work, orig = resolve(f"{m['source']}:{m['id']}", m)
+            box = frame_box(orig)
+        except (Exception, SystemExit) as e:
+            print(f"{cid} {m.get('title', '')[:40]}: skipped ({e})", file=sys.stderr)
+            continue
+        w, h = probe_size(orig)
+        if box:
+            print(f"{cid} {m['title'][:44]:44} {100 * (1 - box[2] * box[3] / (w * h)):4.1f}% trimmed")
+            todo.append((cid, m))
+    print(f"{len(todo)} of {len(index)} works show a frame")
+    if args.dry_run or not todo:
+        return 0
+    ns = argparse.Namespace(fit="blur", focus=None, caption=True, caption_date=False, matte="none",
+                            portrait_matte="none", dry_run=False)
+    art, on_conn, failed = art_api(args), 0, 0
+    for n, (cid, m) in enumerate(todo, 1):
+        print(f"[{n}/{len(todo)}] {cid} {m['title']}", flush=True)
+        meta = {k: m.get(k, "") for k in ("title", "artist", "date")}
+        try:
+            if on_conn >= 12:
+                art, on_conn = art_api(args), 0
+            try:
+                with deadline(180):
+                    new = add_one(ns, art, f"{m['source']}:{m['id']}", meta, m)
+            except (Exception, SystemExit):
+                print("  reconnecting to the tv and retrying", flush=True)
+                art, on_conn = art_api(args), 0
+                with deadline(180):
+                    new = add_one(ns, art, f"{m['source']}:{m['id']}", meta, m)
+            on_conn += 1
+            with deadline(60):
+                art.delete_list([cid])
+            index = load_index()
+            index.pop(cid, None)
+            save_index(index)
+            print(f"  replaced {cid} with {new}", flush=True)
+        except (Exception, SystemExit) as e:
+            failed += 1
+            print(f"  failed (old picture kept): {e}", file=sys.stderr, flush=True)
+        time.sleep(args.delay)
+    print(f"done: {len(todo) - failed} replaced, {failed} failed")
+    return 1 if failed else 0
 
 
 def cmd_matte(args):
@@ -855,6 +994,11 @@ def main():
     s = sub.add_parser("delete")
     s.add_argument("ids", nargs="+")
     s.set_defaults(fn=cmd_delete)
+
+    s = sub.add_parser("retrim", help="rebuild works whose scans show a frame or mount, without it")
+    s.add_argument("--dry-run", action="store_true", help="only list the works that would be rebuilt")
+    s.add_argument("--delay", type=float, default=1.0)
+    s.set_defaults(fn=cmd_retrim)
 
     s = sub.add_parser("matte")
     s.add_argument("id")

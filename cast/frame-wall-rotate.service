@@ -1,0 +1,30 @@
+# Rotate the panoramas across the three Frame TVs (kiri, tengah, kanan) together
+# (cast/frame-wall.py rotate). All three change at the same moment, and only when all
+# three are in art mode, so a tv someone is watching is never taken over. A tv that has
+# been out of art mode for 100 minutes is put back (--return-after).
+#
+# first: pair with each tv (press Allow on its screen) and upload the paintings:
+#
+#   frame-wall.py pair
+#   frame-wall.py batch ~/src/shell-config/cast/wall.txt
+#
+# install (a user service):
+#
+#   install -m 0644 ~/src/shell-config/cast/frame-wall-rotate.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now frame-wall-rotate
+#
+# the tvs' addresses are dhcp leases: if they change, set FRAME_WALL_TVS below.
+
+[Unit]
+Description=Frame TV wall panorama rotation
+After=network-online.target
+
+[Service]
+Environment=FRAME_WALL_TVS=kiri=10.202.15.49,tengah=10.202.15.56,kanan=10.202.15.146
+ExecStart=%h/.local/share/cast/venv/bin/python %h/src/shell-config/cast/frame-wall.py rotate --minutes 5 --return-after 100
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

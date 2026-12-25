@@ -1,0 +1,4 @@
+# the hosts to ask for waiting requests
+HOSTS="host1 host2"
+# the ssh key file for those hosts
+IDENTITY=~/.ssh/id_ed25519

@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# on the remote host: prints the notes left by git-ssh-forwarded for github
+# requests that are waiting now, and drops the notes of those that have ended.
+
+cd ~/.cache/git-push-notes 2> /dev/null || exit 0
+for f in [0-9]*; do
+  [ -f "$f" ] || continue
+  if tr '\0' ' ' < "/proc/$f/cmdline" 2> /dev/null | grep -q github.com; then
+    cat "$f"
+    echo
+  else
+    rm -f "$f"
+  fi
+done

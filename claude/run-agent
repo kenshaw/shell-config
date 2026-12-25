@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# on the desktop: runs an ssh-agent that lends a github-only key to remote
+# hosts. every use asks through ./askpass, and works only for github.com and
+# only by way of the given hosts.
+#
+#   run-agent [-m key] socket host...
+#
+# -m also lends that key, without asking, to hosts whose sudo uses the agent.
+# expects key and known_hosts (with the hosts and github.com) in this folder.
+
+cd "$(dirname "$0")" || exit 1
+main=
+while getopts m: o; do
+  case $o in
+    m) main=$OPTARG ;;
+    *) exit 2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -ge 2 ] || { echo "usage: run-agent [-m key] socket host..." >&2; exit 2; }
+sock="$PWD/$1"
+shift
+
+rm -f "$sock"
+export SSH_ASKPASS="$PWD/askpass" SSH_ASKPASS_REQUIRE=force
+[ "$(uname -s)" = Darwin ] && export DISPLAY="${DISPLAY:-:0}"
+ssh-agent -D -a "$sock" &
+pid=$!
+trap 'kill $pid; rm -f "$sock"' EXIT TERM INT
+for _ in $(seq 50); do [ -S "$sock" ] && break; sleep 0.1; done
+
+args=()
+for h in "$@"; do args+=(-h "$h" -h "$h>git@github.com"); done
+export SSH_AUTH_SOCK="$sock"
+[ -z "$main" ] || ssh-add -q "$main" < /dev/null || exit 1
+ssh-add -q -c -H "$PWD/known_hosts" "${args[@]}" key || exit 1
+wait $pid

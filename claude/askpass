@@ -1,0 +1,58 @@
+#!/bin/bash
+
+# on the desktop (macos or linux): the approval prompt for each use of the lent
+# github key, run by ssh-agent. anything but "Allow" is a refusal.
+
+TITLE='GitHub key: allow this use?'
+WAIT=45
+
+notes=$("$(dirname "$0")/notes" 2> /dev/null)
+case "$notes" in
+  *Session:*) ;;
+  *) notes="No details available: no host reported a waiting request. Deny it if you don't expect one.
+$notes" ;;
+esac
+if [ "$(grep -c '^Session:' <<< "$notes")" -gt 1 ]; then
+  notes="Several requests are waiting. This prompt is for ONE of them:
+
+$notes"
+fi
+text="Use your GitHub key for this?
+
+$notes
+
+(Details as reported by that host.)"
+
+ask_macos() {
+  /usr/bin/osascript - "$text" "$TITLE" "$WAIT" << 'S'
+on run argv
+	activate
+	set r to display dialog (item 1 of argv) with title (item 2 of argv) buttons {"Deny", "Allow"} default button "Deny" with icon caution giving up after ((item 3 of argv) as integer)
+	if gave up of r or button returned of r is not "Allow" then error number 1
+end run
+S
+}
+
+ask_linux() {
+  # a systemd user service may have started before the desktop set these
+  if [ -z "$WAYLAND_DISPLAY$DISPLAY" ]; then
+    local v
+    while IFS= read -r v; do
+      export "${v?}"
+    done < <(systemctl --user show-environment | grep -E '^(WAYLAND_DISPLAY|DISPLAY|XAUTHORITY)=')
+  fi
+  if command -v zenity > /dev/null; then
+    zenity --question --title="$TITLE" --text="$text" --no-markup --width=640 \
+      --icon=dialog-warning --ok-label=Allow --cancel-label=Deny --default-cancel --timeout="$WAIT"
+  else
+    echo "askpass: install zenity to approve uses of the github key" >&2
+    return 1
+  fi
+}
+
+case "$(uname -s)" in
+  Darwin) ask_macos ;;
+  *) ask_linux ;;
+esac > /dev/null && { echo yes; exit 0; }
+echo no
+exit 1

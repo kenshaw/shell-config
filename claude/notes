@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# on the desktop: asks the hosts in ./config, all at once, which github requests
+# are waiting. uses a key file and not an agent, as the lent agent is busy while
+# its prompt is open.
+
+cd "$(dirname "$0")" || exit 1
+IDENTITY=~/.ssh/id_ed25519
+. ./config || exit 1
+
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+for h in $HOSTS; do
+  # shellcheck disable=SC2088 # the remote shell expands it
+  perl -e 'alarm 6; exec @ARGV' ssh -a -o BatchMode=yes -o ConnectTimeout=5 \
+    -o IdentityAgent=none -i "$IDENTITY" "$h" '~/.local/bin/git-push-notes' \
+    < /dev/null > "$tmp/$h" 2> /dev/null || : > "$tmp/$h.failed" &
+done
+wait 2> /dev/null
+
+# only plain text in short lines, so that a note can't disturb the prompt
+for h in $HOSTS; do cat "$tmp/$h"; done |
+  perl -CSD -ne 's/[^\P{C}\n]//g; $_ = substr($_, 0, 109) . "\n" if length > 110; print if $. <= 24'
+failed=$(for h in $HOSTS; do [ -e "$tmp/$h.failed" ] && printf '%s ' "$h"; done)
+[ -z "$failed" ] || echo "(no answer from: $failed)"

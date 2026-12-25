@@ -1,0 +1,14 @@
+# ~/.config/systemd/user/github-agent.service
+[Unit]
+Description=ssh-agent that lends the GitHub key, with approval
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+# one socket name, then the hosts that may use the key
+ExecStart=%h/.ssh/github-arch/run-agent agent.sock host1 host2
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

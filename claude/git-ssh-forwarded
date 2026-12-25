@@ -1,0 +1,65 @@
+#!/bin/bash
+
+# git's ssh command on a remote host that has no github key of its own.
+#
+# for github.com, uses the key lent by the desktop's ssh-agent over a live ssh
+# login. leaves a note about the request for the desktop's approval prompt.
+#
+#   git config --global core.sshCommand ~/.local/bin/git-ssh-forwarded
+#   git config --global url.git@github.com:.pushInsteadOf https://github.com/
+
+# git probes the ssh command with -G before the real call
+case " $* " in
+  *" -G "*) exec ssh "$@" ;;
+  *github.com*) ;;
+  *) exec ssh "$@" ;;
+esac
+
+note() {
+  local dir=~/.cache/git-push-notes pid=$PPID name='' cmd='' args s tag branch
+  mkdir -p ~/.cache && mkdir -p -m 700 "$dir" || return
+  # the parents include the git command, and the claude session if there is one
+  while [ "${pid:-0}" -gt 1 ]; do
+    for s in ~/.claude*/sessions/"$pid".json; do
+      [ -f "$s" ] && name=$(jq -r '.name // empty' "$s") && break 2
+    done
+    args=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+    case "$args" in git\ *push*|*/git\ *push*) cmd=$args ;; esac
+    pid=$(awk '/^PPid/{print $2}' "/proc/$pid/status")
+  done
+  {
+    echo "Session: ${name:-none (a terminal or script)} on $(uname -n)"
+    case "$*" in
+      *receive-pack*) echo "Action: push" ;;
+      *) echo "Action: read (clone, fetch or pull)" ;;
+    esac
+    echo "Repo: $(sed -nE "s/.*-pack '?\/?([^' ]+)'?.*/\1/p" <<< "$*" | sed 's/\.git$//')"
+    [[ "$*" == *receive-pack* ]] || return
+    [ -n "$cmd" ] && echo "Command: $cmd"
+    for tag in $cmd; do
+      tag=${tag#refs/tags/}
+      git show-ref -q --verify "refs/tags/$tag" &&
+        echo "Tag $tag: $(git for-each-ref --format='%(contents:subject)' "refs/tags/$tag")"
+    done
+    branch=$(git symbolic-ref -q --short HEAD)
+    if git rev-parse -q --verify "refs/remotes/origin/$branch" > /dev/null; then
+      echo "New commits on $branch: $(git rev-list --count "origin/$branch..HEAD")"
+      git log -5 --format='- %s' "origin/$branch..HEAD"
+    fi
+  } > "$dir/$$"
+}
+(note "$@") < /dev/null > /dev/null 2>&1
+
+# one public key per desktop that may lend its key
+for s in "$SSH_AUTH_SOCK" ~/.ssh/agent/s.*; do
+  [ -S "$s" ] || continue
+  keys=$(SSH_AUTH_SOCK="$s" timeout 5 ssh-add -l 2> /dev/null) || continue
+  for pub in ~/.ssh/github-arch*.pub; do
+    fp=$(ssh-keygen -lf "$pub" 2> /dev/null | cut -d' ' -f2)
+    if [ -n "$fp" ] && grep -qF "$fp" <<< "$keys"; then
+      exec ssh -o IdentityAgent="$s" -o IdentitiesOnly=yes -i "$pub" "$@"
+    fi
+  done
+done
+echo "GitHub access needs the maintainer to be logged in to this host over SSH from their desktop (no key is available now)." >&2
+exit 1

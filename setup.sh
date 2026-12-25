@@ -107,6 +107,7 @@ done
 # link macos-only overrides
 if [ "$PLATFORM" = "darwin" ]; then
   do_link "$SRC/macos/ghostty/config" "$GHOSTTY_MACOS_CONFIG"
+  do_link "$SRC/macos/git/config" "$CONFIG_DIR/git/macos"
 fi
 
 # ensure vim-plug exists

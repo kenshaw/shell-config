@@ -93,3 +93,7 @@
 	path = ~/src/shell-config/config/git/id/xo
 [includeIf "gitdir:~/src/trimegah/"]
 	path = ~/src/shell-config/config/git/id/trimegah
+
+# only linked on macos (see setup.sh); git ignores it when missing
+[include]
+	path = ~/.config/git/macos

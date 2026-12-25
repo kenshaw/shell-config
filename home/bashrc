@@ -328,6 +328,12 @@ export ORACLE_SID=orasid
 [ ! -z "$(type -p rclone)" ] && \
   source <(rclone genautocomplete bash -)
 
+# ----[ scaleway completion ]---------------------------------
+if [ ! -z "$(type -p scw)" ]; then
+  export SCW_ENABLE_BETA=true
+  source <(scw autocomplete script shell=bash)
+fi
+
 # ----[ common command completion ]---------------------------
 export DIGITALOCEAN_ENABLE_BETA=1
 #  mmctl \
@@ -412,6 +418,3 @@ fi
 # ----[ bash profile ]----------------------------------------
 [ -e $HOME/src/shell-config/profile/$(hostname).sh ] && \
   source $HOME/src/shell-config/profile/$(hostname).sh
-
-
-

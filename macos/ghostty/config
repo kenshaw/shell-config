@@ -1,0 +1,2 @@
+# macOS-only overrides, loaded by ghostty after ~/.config/ghostty/config
+font-size = 16

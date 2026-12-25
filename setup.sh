@@ -5,6 +5,7 @@ SRC="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLATFORM=$(uname|sed -e 's/_.*//'|tr '[:upper:]' '[:lower:]'|sed -e 's/^\(msys\|mingw\).*/windows/')
 
 CONFIG_DIR=$HOME/.config
+GHOSTTY_MACOS_CONFIG="$HOME/Library/Application Support/com.mitchellh.ghostty/config"
 if [ "$PLATFORM" = "windows" ]; then
   # ln -s must produce real NTFS symlinks, not copies; needs developer mode
   # (or an elevated shell)
@@ -61,6 +62,7 @@ clean_config() {
       rm_link "$i"
     done
   done
+  rm_link "$GHOSTTY_MACOS_CONFIG"
 }
 
 do_link() {
@@ -101,6 +103,11 @@ for i in $(find $SRC/config -type f); do
   mkdir -p "${CONFIG_DIR}/$(dirname "${i#$SRC/config/}")"
   do_link $i "${CONFIG_DIR}/${i#"$SRC/config/"}"
 done
+
+# link macos-only overrides
+if [ "$PLATFORM" = "darwin" ]; then
+  do_link "$SRC/macos/ghostty/config" "$GHOSTTY_MACOS_CONFIG"
+fi
 
 # ensure vim-plug exists
 if [ ! -e $CONFIG_DIR/nvim/autoload/plug.vim ]; then

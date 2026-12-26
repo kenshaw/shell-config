@@ -94,6 +94,8 @@ alias \
   mkp24='echo $(cat /dev/urandom | LANG=C tr -dc A-Za-z0-9 | head -c24)' \
   mkp32='echo $(cat /dev/urandom | LANG=C tr -dc A-Za-z0-9 | head -c32)' \
   rand4='echo $(cat /dev/urandom | LANG=C tr -dc a-z | head -c4)' \
+  ca='cd ~/src && claude agents' \
+  cta='cd ~/src && claude-trim agents' \
   s3='s3cmd' \
   ifconfig='echo error: no ifconfig && false' \
   egrep='echo error: use grep -E && false' \
